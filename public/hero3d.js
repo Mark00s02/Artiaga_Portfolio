@@ -21,8 +21,15 @@ const ASSETS = {
   books: M('book_encyclopedia_set_01'),
   notepads: M('office_notepads'),
   stationery: M('stationery_supplies'),
-  shelf: M('Shelf_01'),
+  shelf: M('steel_frame_shelves_03'),
   sideTable: M('WoodenTable_02'),
+  gamepad: M('gamepad'),
+  circuitBoard: M('circuit_board'),
+  sungka: M('sungka_board_02'),
+  frame: M('standing_picture_frame_01'),
+  frameArt: 'assets/works/galaxy-strike/1-menu.jpg', // a project of yours in the desk frame (portrait)
+  foam: { dir: `${A}textures/acoustic_foam_003/`, repeat: 6 },
+  windowView: `${A}textures/window_skyline.jpg`,
   character: { model: `${A}character/character.glb` }, // mesh + skeleton + all clips
 };
 
@@ -113,6 +120,54 @@ function start() {
   left.position.set(-2.4, 1.6, 2.6); left.rotation.y = Math.PI / 2; left.receiveShadow = true;
   scene.add(floor, back, left);
 
+  // ---- acoustic foam panels behind the monitors (5 x 2, one foam tile per panel) ----
+  const foamMat = pbr(ASSETS.foam, 1, 1); // repeat 6 x 1/6 = one tile per panel face
+  foamMat.color.set('#2c3242');
+  const PANEL = 0.42, GAP = 0.02;
+  for (let c = 0; c < 5; c++) for (let r = 0; r < 2; r++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(PANEL, PANEL, 0.035), foamMat);
+    p.position.set(0.15 + (c - 2) * (PANEL + GAP), 1.62 + r * (PANEL + GAP), -1.4 + 0.019);
+    p.receiveShadow = true;
+    scene.add(p);
+  }
+
+  // ---- neon logo on the foam, in the site's colours ----
+  const neon = makeNeonSign();
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.24),
+    new THREE.MeshBasicMaterial({ map: neon, transparent: true, depthWrite: false, toneMapped: false }));
+  sign.position.set(0.38, 1.98, -1.4 + 0.06);
+  scene.add(sign);
+  const signGlow = new THREE.PointLight('#3b82f6', 1.6, 1.6, 1.5);
+  signGlow.position.set(0.38, 1.98, -1.18);
+  scene.add(signGlow);
+
+  // ---- LED strip on the wall just above the desk: blue fading to green, washing the wall ----
+  const led = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.016),
+    new THREE.MeshBasicMaterial({ map: makeLedGradient(), toneMapped: false }));
+  led.position.set(0, DESK_TOP + 0.05, -1.4 + 0.004);
+  scene.add(led);
+  for (const [x, col] of [[-0.5, '#3b82f6'], [0.5, '#22c55e']]) {
+    const l = new THREE.PointLight(col, 2.2, 1.5, 1.6);
+    l.position.set(x, DESK_TOP + 0.12, -1.3);
+    scene.add(l);
+  }
+
+  // ---- window on the left wall: night skyline (Shanghai Bund, Poly Haven) ----
+  const win = new THREE.Group();
+  const viewTex = texLoader.load(ASSETS.windowView);
+  viewTex.colorSpace = THREE.SRGBColorSpace;
+  const view = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.425),
+    new THREE.MeshBasicMaterial({ map: viewTex, color: '#c9cde0', toneMapped: false }));
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.5, metalness: 0.6 });
+  const bar = (w, h, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), frameMat); m.position.set(x, y, 0.02); return m; };
+  win.add(view, bar(1.08, 0.04, 0, 0.232), bar(1.08, 0.04, 0, -0.232), bar(0.04, 0.505, -0.52, 0), bar(0.04, 0.505, 0.52, 0), bar(0.025, 0.43, 0, 0));
+  win.position.set(-2.4 + 0.012, 2.12, -0.78); // high and near the corner, clear of the hero heading
+  win.rotation.y = Math.PI / 2;
+  scene.add(win);
+  const cityLight = new THREE.PointLight('#8b7bff', 1.2, 3, 1.5);
+  cityLight.position.set(-2.05, 2.1, -0.78);
+  scene.add(cityLight);
+
   // ---- monitors + keyboard (built in code) ----
   const code = makeCodeScreen();
   const bezel = new THREE.MeshStandardMaterial({ color: '#111216', roughness: 0.45, metalness: 0.3 });
@@ -147,8 +202,25 @@ function start() {
     loadGltf(ASSETS.lamp).then(o => place(o, [0.82, DESK_TOP + 0.09, DESK_Z - 0.15], -2.2)),
     loadGltf(ASSETS.plants[0]).then(o => place(o, [-1.65, 0, -0.95])),
     loadGltf(ASSETS.plants[1]).then(o => place(o, [-0.82, DESK_TOP, DESK_Z - 0.2], 0.4)),
-    loadGltf(ASSETS.shelf).then(o => place(o, [1.75, 0, -1.4])),
-    loadGltf(ASSETS.books).then(o => place(o, [1.5, 1.02, -1.3])),
+    // steel shelves at 0.7 scale: top at 1.61 m, left bay boards at 0.92 m and 0.46 m
+    loadGltf(ASSETS.shelf).then(o => place(o, [1.9, 0, -1.14], 0, 0.7)),
+    loadGltf(ASSETS.books).then(o => place(o, [1.55, 0.925, -1.18])),
+    loadGltf(ASSETS.circuitBoard).then(o => place(o, [1.42, 1.612, -1.15], 0.3)),
+    loadGltf(ASSETS.sungka).then(o => place(o, [2.15, 1.612, -1.15])),
+    loadGltf(ASSETS.gamepad).then(o => place(o, [0.6, DESK_TOP, -0.33], -0.5)),
+    loadGltf(ASSETS.frame).then(o => {
+      o.traverse(m => { // put one of your projects in the frame
+        if (m.isMesh && m.material.name.endsWith('_glass')) { // glTF transmission renders as opaque black here
+          m.material.transparent = true; m.material.opacity = 0.12; m.material.depthWrite = false;
+        }
+        if (m.isMesh && m.material.name.endsWith('_artwork')) {
+          const t = texLoader.load(ASSETS.frameArt);
+          t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; // glTF UV convention
+          m.material.map = t; m.material.needsUpdate = true;
+        }
+      });
+      return place(o, [0.88, DESK_TOP, -0.5], -1.15); // artwork side toward the camera
+    }),
     loadGltf(ASSETS.stationery).then(o => place(o, [-0.62, DESK_TOP + 0.07, DESK_Z + 0.15], 0.5)),
     loadGltf(ASSETS.sideTable).then(o => place(o, [-1.3, 0, 0.3])),
   ];
@@ -239,6 +311,48 @@ function start() {
       setTimeout(() => { stage.style.transition = 'none'; isReady = true; }, 1300); // after the CSS fade-in
     });
   });
+}
+
+// The nav logo, [Mark00s], as a neon sign: blue bracket tubes, white letters with a blue glow.
+function makeNeonSign() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 256;
+  const g = c.getContext('2d');
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const parts = [['[', '#3b82f6', '#cfe0ff'], ['Mark00s', '#3b82f6', '#ffffff'], [']', '#3b82f6', '#cfe0ff']];
+  const draw = () => {
+    g.clearRect(0, 0, c.width, c.height);
+    g.font = '700 150px Rajdhani, "Arial Narrow", sans-serif';
+    if ('letterSpacing' in g) g.letterSpacing = '14px';
+    g.textBaseline = 'middle';
+    const widths = parts.map(([s]) => g.measureText(s).width);
+    let x = (c.width - widths.reduce((a, b) => a + b, 0)) / 2;
+    parts.forEach(([s, glow, core], i) => {
+      for (const [blur, col] of [[48, glow], [22, glow], [8, glow]]) { // halo, then glow, then the tube
+        g.shadowColor = glow; g.shadowBlur = blur; g.fillStyle = col; g.fillText(s, x, c.height / 2 + 6);
+      }
+      g.shadowBlur = 4; g.fillStyle = core; g.fillText(s, x, c.height / 2 + 6);
+      x += widths[i];
+    });
+    texture.needsUpdate = true;
+  };
+  draw();
+  document.fonts?.load('700 150px Rajdhani').then(draw, () => {}); // redraw once the site font is in
+  return texture;
+}
+
+// Blue-to-green gradient for the LED strip (the site's --blue and --green).
+function makeLedGradient() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 4;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, c.width, 0);
+  grad.addColorStop(0, '#3b82f6'); grad.addColorStop(1, '#22c55e');
+  g.fillStyle = grad; g.fillRect(0, 0, c.width, c.height);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 // Scrolling, syntax-coloured code drawn into a canvas texture for the monitors.
