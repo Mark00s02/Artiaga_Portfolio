@@ -1099,3 +1099,83 @@ footer {
   border: 1px solid var(--border); opacity: .55; transition: opacity var(--transition), border-color var(--transition);
 }
 .modal-thumb:hover, .modal-thumb.active { opacity: 1; border-color: var(--blue); }
+
+/* ============================================================
+   MOTION DESIGN EFFECTS
+   burst, mask page transition, kinetic titles, count-up landing shake,
+   pop-in with overshoot, light sweep
+   ============================================================ */
+
+/* burst: lines and dots shoot out from a point */
+.fx-burst { position: fixed; width: 0; height: 0; z-index: 9500; pointer-events: none; }
+.fx-burst i { position: absolute; left: 0; top: 0; background: var(--c); }
+.fx-burst .fx-line {
+  width: 14px; height: 2px; margin: -1px 0 0 0; border-radius: 2px; transform-origin: 0 50%;
+  box-shadow: 0 0 6px var(--c); animation: fxLine .6s cubic-bezier(.2,.8,.3,1) forwards;
+}
+.fx-burst .fx-dot {
+  width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%;
+  box-shadow: 0 0 6px var(--c); animation: fxDot .7s cubic-bezier(.2,.8,.3,1) forwards;
+}
+@keyframes fxLine {
+  0%   { transform: rotate(var(--a)) translateX(6px) scaleX(.4); opacity: 1; }
+  60%  { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateX(var(--d)) scaleX(1); opacity: 0; }
+}
+@keyframes fxDot {
+  0%   { transform: rotate(var(--a)) translateX(4px) scale(1); opacity: 1; }
+  100% { transform: rotate(var(--a)) translateX(var(--d)) scale(.3); opacity: 0; }
+}
+
+/* mask page transition: the overlay is shaped in JS (a circle in, then a growing hole out) */
+.page-trans-overlay.mask {
+  transition: none;
+  background: radial-gradient(circle at 50% 45%, #0f1a33 0%, var(--bg) 70%);
+  box-shadow: inset 0 0 0 1px rgba(59,130,246,.35);
+}
+
+/* kinetic typography: each letter flips up into place, with a little overshoot */
+.section-title .kt-w { display: inline-block; white-space: nowrap; }
+.section-title .kt-l {
+  display: inline-block; transform-origin: 50% 100%;
+  transform: perspective(400px) rotateX(-95deg) translateY(.15em); opacity: 0;
+}
+.section.visible .section-title .kt-l {
+  animation: ktIn .62s cubic-bezier(.34,1.56,.64,1) calc(var(--i) * 32ms + .12s) both;
+}
+@keyframes ktIn {
+  to { transform: perspective(400px) rotateX(0) translateY(0); opacity: 1; }
+}
+.section-title { overflow: visible; }
+
+/* count-up landing: a short impact shake */
+.stat-item.land { animation: impactShake .38s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes impactShake {
+  10%, 90% { transform: translate3d(-1px, 0, 0); }
+  20%, 80% { transform: translate3d(3px, -1px, 0); }
+  30%, 50%, 70% { transform: translate3d(-4px, 1px, 0); }
+  40%, 60% { transform: translate3d(4px, 0, 0); }
+}
+
+/* pop-in with overshoot: the hero tech chips bounce in one after another */
+.stack-pill { animation: popIn .55s cubic-bezier(.34,1.56,.64,1) calc(1.1s + var(--i, 0) * 70ms) both; }
+@keyframes popIn {
+  from { transform: scale(.4) translateY(8px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+
+/* light sweep: a band of light glides across buttons and project images on hover */
+.btn-primary { position: relative; overflow: hidden; }
+.btn-primary::after, .work-img::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.38) 50%, transparent 65%);
+  transform: translateX(-130%);
+}
+.work-img::after { z-index: 2; background: linear-gradient(110deg, transparent 38%, rgba(147,197,253,.22) 50%, transparent 62%); }
+.btn-primary:hover::after, .work-card:hover .work-img::after { transform: translateX(130%); transition: transform .75s cubic-bezier(.4,0,.2,1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .section-title .kt-l, .section.visible .section-title .kt-l { animation: none; transform: none; opacity: 1; }
+  .stat-item.land, .stack-pill { animation: none; }
+  .btn-primary::after, .work-img::after { display: none; }
+}

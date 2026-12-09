@@ -96,7 +96,7 @@ async function renderHeroStack() {
   try {
     const a = await DB.getAbout();
     const stack = (a.stack || 'React,Node.js,Unity,C#,PostgreSQL,Python,Docker').split(',');
-    el.innerHTML = stack.map(s => `<span class="stack-pill">${s.trim()}</span>`).join('');
+    el.innerHTML = stack.map((s, i) => `<span class="stack-pill" style="--i:${i}">${s.trim()}</span>`).join('');
   } catch {}
 }
 
@@ -110,17 +110,36 @@ async function renderCarousel() {
 }
 
 // ---- STATS ----
+// Count-up once the stats are on screen: runs a little past the target, settles back,
+// then the card lands with a small shake and a burst.
 function animateStats() {
-  document.querySelectorAll('.stat-num').forEach(el => {
-    const target = parseInt(el.dataset.target);
-    let current = 0;
-    const step = target / 60;
-    const timer = setInterval(() => {
-      current = Math.min(current + step, target);
-      el.textContent = Math.floor(current);
-      if (current >= target) clearInterval(timer);
-    }, 16);
-  });
+  const grid = document.getElementById('statsGrid');
+  if (!grid) return;
+  const nums = [...grid.querySelectorAll('.stat-num')];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) { nums.forEach(el => { el.textContent = el.dataset.target; }); return; }
+  nums.forEach(el => { el.textContent = '0'; });
+  const easeOutBack = k => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // overshoots ~8%, ends exactly at 1
+  const run = (el, delay) => setTimeout(() => {
+    const target = parseInt(el.dataset.target) || 0, t0 = performance.now(), ms = 1400;
+    // a percentage never shows more than 100 while it overshoots
+    const cap = (el.nextElementSibling?.textContent || '').includes('%') ? Math.max(100, target) : Infinity;
+    (function f(now) {
+      const k = Math.min(1, (now - t0) / ms);
+      el.textContent = Math.min(cap, Math.round(target * easeOutBack(k)));
+      if (k < 1) return requestAnimationFrame(f);
+      const card = el.closest('.stat-item');
+      card.classList.remove('land'); void card.offsetWidth; card.classList.add('land');
+      const r = el.getBoundingClientRect();
+      window.burst?.(r.left + r.width / 2, r.top + r.height / 2, { lines: 10, dots: 6, size: 40 });
+    })(t0);
+  }, delay);
+  const obs = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return;
+    obs.disconnect();
+    nums.forEach((el, i) => run(el, i * 180));
+  }, { threshold: 0.4 });
+  obs.observe(grid);
 }
 
 // ---- REVIEWS MARQUEE ----

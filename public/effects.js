@@ -92,20 +92,108 @@ function initMagneticBtns() {
   });
 }
 
-// ---- PAGE TRANSITION ----
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---- BURST: lines and dots shoot out from a point (clicks, page changes, stats landing) ----
+function burst(x, y, { lines = 10, dots = 8, size = 46, colors = ['var(--blue)', 'var(--green)'] } = {}) {
+  if (REDUCED_MOTION) return;
+  const b = document.createElement('div');
+  b.className = 'fx-burst';
+  b.style.left = x + 'px'; b.style.top = y + 'px';
+  for (let i = 0; i < lines + dots; i++) {
+    const isDot = i >= lines, a = (i / (isDot ? dots : lines)) * 360 + (isDot ? 18 : 0) + Math.random() * 8;
+    const s = document.createElement('i');
+    s.className = isDot ? 'fx-dot' : 'fx-line';
+    s.style.setProperty('--a', a + 'deg');
+    s.style.setProperty('--d', (size * (isDot ? 1.25 : 1) * (0.8 + Math.random() * 0.4)) + 'px');
+    s.style.setProperty('--c', colors[i % colors.length]);
+    b.appendChild(s);
+  }
+  document.body.appendChild(b);
+  setTimeout(() => b.remove(), 750);
+}
+window.burst = burst;
+
+// ---- PAGE TRANSITION: a circle grows from where you clicked, then the next page opens inside a growing hole ----
+let _lastPointer = null;
+addEventListener('pointerdown', e => { _lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
 function initPageTransition() {
   const overlay = document.getElementById('pageTransOverlay');
   if (!overlay || window._ptWrapped) return;
   window._ptWrapped = true;
   const _orig = window.navigate;
-  window.navigate = function (page) {
-    overlay.classList.add('active');
-    setTimeout(() => {
-      _orig(page);
-      overlay.classList.remove('active');
-      setTimeout(() => { initCardTilt(); initMagneticBtns(); }, 80);
-    }, 200);
+  const tween = (ms, ease, step) => new Promise(done => {
+    const t0 = performance.now();
+    (function f(now) { const k = Math.min(1, (now - t0) / ms); step(ease(k)); k < 1 ? requestAnimationFrame(f) : done(); })(t0);
+  });
+  const easeIn = k => k * k * k, easeOut = k => 1 - (1 - k) ** 3;
+  let busy = false;
+  window.navigate = async function (page) {
+    if (REDUCED_MOTION || busy) { _orig(page); setTimeout(() => { initCardTilt(); initMagneticBtns(); }, 80); return; }
+    busy = true;
+    const W = innerWidth, H = innerHeight;
+    // start from the click that triggered this (if recent), otherwise from the top centre
+    const p = _lastPointer && performance.now() - _lastPointer.t < 800 ? _lastPointer : { x: W / 2, y: 0 };
+    const far = (x, y) => Math.hypot(Math.max(x, W - x), Math.max(y, H - y));
+    burst(p.x, p.y, { lines: 12, dots: 10, size: 60 });
+    overlay.classList.add('mask');
+    overlay.style.webkitMaskImage = overlay.style.maskImage = 'none';
+    await tween(320, easeIn, k => { overlay.style.clipPath = `circle(${(far(p.x, p.y) * k).toFixed(1)}px at ${p.x}px ${p.y}px)`; });
+    _orig(page);
+    overlay.style.clipPath = 'none';
+    const cx = W / 2, cy = H * 0.45, R = far(cx, cy);
+    await tween(560, easeOut, k => {
+      const r = (R * k).toFixed(1);
+      overlay.style.webkitMaskImage = overlay.style.maskImage =
+        `radial-gradient(circle ${r}px at ${cx}px ${cy}px, transparent calc(100% - 2px), #000 100%)`;
+    });
+    overlay.classList.remove('mask');
+    overlay.style.webkitMaskImage = overlay.style.maskImage = overlay.style.clipPath = '';
+    busy = false;
+    setTimeout(() => { initCardTilt(); initMagneticBtns(); }, 80);
   };
+}
+
+// ---- KINETIC TITLES: section titles flip in letter by letter when their section comes into view ----
+function initKineticTitles() {
+  if (REDUCED_MOTION) return;
+  document.querySelectorAll('.section-title').forEach(title => {
+    if (title.dataset.kinetic) return;
+    title.dataset.kinetic = '1';
+    title.setAttribute('aria-label', title.textContent.trim().replace(/\s+/g, ' '));
+    let i = 0;
+    const split = node => {
+      [...node.childNodes].forEach(n => {
+        if (n.nodeType === Node.ELEMENT_NODE) { split(n); return; }
+        if (n.nodeType !== Node.TEXT_NODE || !n.textContent.trim()) return;
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach(part => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(' ')); return; }
+          const word = document.createElement('span');
+          word.className = 'kt-w'; word.setAttribute('aria-hidden', 'true');
+          for (const ch of part) {
+            const l = document.createElement('span');
+            l.className = 'kt-l'; l.textContent = ch; l.style.setProperty('--i', i++);
+            word.appendChild(l);
+          }
+          frag.appendChild(word);
+        });
+        n.replaceWith(frag);
+      });
+    };
+    split(title);
+  });
+}
+
+// ---- BUTTON BURST: primary buttons fire a small burst where they're clicked ----
+function initButtonBursts() {
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-primary, .nav-cta');
+    if (!btn || btn.closest('#page-admin, #page-admin-login')) return;
+    if ((btn.getAttribute('onclick') || '').includes('navigate')) return; // the page transition bursts for these
+    burst(e.clientX, e.clientY, { lines: 8, dots: 6, size: 34 });
+  });
 }
 
 // ---- WORKS GRID STAGGER (MutationObserver) ----
@@ -120,9 +208,9 @@ function initWorksObserver() {
     firstRun = false;
     cards.forEach((card, i) => {
       card.style.opacity   = '0';
-      card.style.transform = 'translateY(20px)';
+      card.style.transform = 'translateY(18px) scale(0.86)'; // pop in, overshoot, settle
       setTimeout(() => {
-        card.style.transition = 'opacity 0.45s ease, transform 0.45s ease, border-color 0.28s, box-shadow 0.28s';
+        card.style.transition = 'opacity 0.35s ease, transform 0.6s cubic-bezier(0.34,1.56,0.64,1), border-color 0.28s, box-shadow 0.28s';
         card.style.opacity    = '1';
         card.style.transform  = '';
       }, 60 + i * 75);
@@ -230,6 +318,8 @@ function initAllEffects() {
   initImageScan();
   initPageTransition();
   initRevealChildren();
+  initKineticTitles();
+  initButtonBursts();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
