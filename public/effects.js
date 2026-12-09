@@ -114,43 +114,86 @@ function burst(x, y, { lines = 10, dots = 8, size = 46, colors = ['var(--blue)',
 }
 window.burst = burst;
 
-// ---- PAGE TRANSITION: a circle grows from where you clicked, then the next page opens inside a growing hole ----
+// ---- PAGE TRANSITION: liquid floods up in layers (green, blue, deep navy), the page swaps under it,
+//      then the liquid drains upward and the next page is left behind ----
 let _lastPointer = null;
 addEventListener('pointerdown', e => { _lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
+function liquidTransition(onCovered) {
+  const c = document.createElement('canvas');
+  c.className = 'fx-liquid';
+  document.body.appendChild(c);
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  const AMP = Math.min(46, H * 0.06);
+  const LAYERS = [ // front to back in time: the thin bright layers lead, the navy one covers
+    { fill: () => '#22c55e', lag: 0, glow: 'rgba(34,197,94,.9)' },
+    { fill: () => '#3b82f6', lag: 70, glow: 'rgba(96,165,250,.9)' },
+    { fill: () => { const d = g.createLinearGradient(0, 0, 0, H); d.addColorStop(0, '#0f1a33'); d.addColorStop(1, '#060810'); return d; }, lag: 150, glow: 'rgba(59,130,246,.55)' },
+  ];
+  // bubbles rise inside the navy layer while it covers the screen
+  const bubbles = Array.from({ length: 26 }, () => ({ x: Math.random() * W, r: 2 + Math.random() * 7, s: 0.25 + Math.random() * 0.55, o: Math.random() }));
+  const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
+  const clamp = k => Math.max(0, Math.min(1, k));
+  // a liquid edge: two travelling sine waves whose height swells mid-motion and calms at rest
+  const edge = (x, level, t, calm, seed) => level
+    + Math.sin(x * 0.009 + t * 0.006 + seed) * AMP * calm
+    + Math.sin(x * 0.021 - t * 0.009 + seed * 2) * AMP * 0.45 * calm;
+  const IN = 460, OUT = 560, HOLD = 60; // ms; about 1.4 s for the whole change
+  const t0 = performance.now();
+  let swapped = false;
+  return new Promise(done => {
+    (function frame(now) {
+      const t = now - t0;
+      g.clearRect(0, 0, W, H);
+      LAYERS.forEach((L, i) => {
+        // flood in: the top edge rises from below the screen to above it
+        const kin = ease(clamp((t - L.lag) / IN));
+        // drain out (reverse order: navy leaves first): the bottom edge rises
+        const outLag = IN + 150 + HOLD + (LAYERS.length - 1 - i) * 80;
+        const kout = ease(clamp((t - outLag) / OUT));
+        if (kin <= 0) return;
+        const top = H + AMP * 2 - kin * (H + AMP * 4);
+        const bot = H + AMP * 2 - kout * (H + AMP * 4);
+        const calmIn = Math.sin(Math.PI * kin), calmOut = Math.sin(Math.PI * kout);
+        g.beginPath();
+        for (let x = 0; x <= W + 12; x += 12) g.lineTo(x, edge(x, top, t, calmIn + 0.15, i * 1.7));
+        for (let x = W + 12; x >= 0; x -= 12) g.lineTo(x, kout > 0 ? edge(x, bot, t, calmOut + 0.15, i * 2.3 + 1) : H + AMP * 3);
+        g.closePath();
+        g.fillStyle = L.fill();
+        g.shadowColor = L.glow; g.shadowBlur = 24;
+        g.fill();
+        g.shadowBlur = 0;
+        if (i === LAYERS.length - 1 && kin > 0.3 && kout < 1) { // bubbles in the navy layer
+          bubbles.forEach(b => {
+            const y = H - ((b.o + t * b.s / 900) % 1) * H * 1.1;
+            if (y < top || y > bot) return;
+            g.beginPath(); g.arc(b.x + Math.sin(t / 260 + b.o * 9) * 6, y, b.r, 0, Math.PI * 2);
+            g.strokeStyle = 'rgba(147,197,253,.35)'; g.lineWidth = 1.2; g.stroke();
+          });
+        }
+      });
+      if (!swapped && t > IN + 150) { swapped = true; onCovered(); }
+      if (t < IN + 150 + HOLD + 160 + OUT) requestAnimationFrame(frame);
+      else { c.remove(); done(); }
+    })(t0);
+  });
+}
 function initPageTransition() {
-  const overlay = document.getElementById('pageTransOverlay');
-  if (!overlay || window._ptWrapped) return;
+  if (window._ptWrapped) return;
   window._ptWrapped = true;
   const _orig = window.navigate;
-  const tween = (ms, ease, step) => new Promise(done => {
-    const t0 = performance.now();
-    (function f(now) { const k = Math.min(1, (now - t0) / ms); step(ease(k)); k < 1 ? requestAnimationFrame(f) : done(); })(t0);
-  });
-  const easeIn = k => k * k * k, easeOut = k => 1 - (1 - k) ** 3;
   let busy = false;
+  const after = () => setTimeout(() => { initCardTilt(); initMagneticBtns(); }, 80);
   window.navigate = async function (page) {
-    if (REDUCED_MOTION || busy) { _orig(page); setTimeout(() => { initCardTilt(); initMagneticBtns(); }, 80); return; }
+    if (REDUCED_MOTION || busy) { _orig(page); after(); return; }
     busy = true;
-    const W = innerWidth, H = innerHeight;
-    // start from the click that triggered this (if recent), otherwise from the top centre
-    const p = _lastPointer && performance.now() - _lastPointer.t < 800 ? _lastPointer : { x: W / 2, y: 0 };
-    const far = (x, y) => Math.hypot(Math.max(x, W - x), Math.max(y, H - y));
-    burst(p.x, p.y, { lines: 12, dots: 10, size: 60 });
-    overlay.classList.add('mask');
-    overlay.style.webkitMaskImage = overlay.style.maskImage = 'none';
-    await tween(320, easeIn, k => { overlay.style.clipPath = `circle(${(far(p.x, p.y) * k).toFixed(1)}px at ${p.x}px ${p.y}px)`; });
-    _orig(page);
-    overlay.style.clipPath = 'none';
-    const cx = W / 2, cy = H * 0.45, R = far(cx, cy);
-    await tween(560, easeOut, k => {
-      const r = (R * k).toFixed(1);
-      overlay.style.webkitMaskImage = overlay.style.maskImage =
-        `radial-gradient(circle ${r}px at ${cx}px ${cy}px, transparent calc(100% - 2px), #000 100%)`;
-    });
-    overlay.classList.remove('mask');
-    overlay.style.webkitMaskImage = overlay.style.maskImage = overlay.style.clipPath = '';
+    const p = _lastPointer && performance.now() - _lastPointer.t < 800 ? _lastPointer : null;
+    if (p) burst(p.x, p.y, { lines: 12, dots: 10, size: 60 });
+    await liquidTransition(() => _orig(page));
     busy = false;
-    setTimeout(() => { initCardTilt(); initMagneticBtns(); }, 80);
+    after();
   };
 }
 
@@ -201,21 +244,31 @@ function initWorksObserver() {
   const grid = document.getElementById('worksGrid');
   if (!grid) return;
   let firstRun = true;
+  // cards that come into view together boot one after another; if the liquid page transition is
+  // still on screen, wait for it to drain first
+  const bootObserver = new IntersectionObserver(entries => {
+    const base = document.querySelector('.fx-liquid') ? 650 : 0;
+    entries.filter(e => e.isIntersecting).forEach((e, k) => {
+      bootObserver.unobserve(e.target);
+      e.target.style.setProperty('--d', (base + k * 80) + 'ms');
+      e.target.classList.remove('pre-boot');
+      e.target.classList.add('boot');
+    });
+  }, { threshold: 0.15 });
   const obs = new MutationObserver(() => {
     const cards = grid.querySelectorAll('.work-card');
     if (!cards.length) return;
     if (!firstRun) return;
     firstRun = false;
-    cards.forEach((card, i) => {
-      card.style.opacity   = '0';
-      card.style.transform = 'translateY(18px) scale(0.86)'; // pop in, overshoot, settle
-      setTimeout(() => {
-        card.style.transition = 'opacity 0.35s ease, transform 0.6s cubic-bezier(0.34,1.56,0.64,1), border-color 0.28s, box-shadow 0.28s';
-        card.style.opacity    = '1';
-        card.style.transform  = '';
-      }, 60 + i * 75);
+    // each card powers on like a CRT when it scrolls into view: a bright scanline snaps open with
+    // squash and stretch, a brief colour split, then its corner brackets lock in (styles: .work-card.boot)
+    cards.forEach(card => {
+      if (REDUCED_MOTION) return;
+      card.classList.add('pre-boot');
+      card.addEventListener('animationend', e => { if (e.animationName === 'bracketsIn') card.classList.remove('boot'); }); // last part to finish
+      bootObserver.observe(card);
     });
-    setTimeout(initCardTilt, cards.length * 75 + 100);
+    initCardTilt();
     firstRun = true; // allow re-stagger on filter
   });
   obs.observe(grid, { childList: true });

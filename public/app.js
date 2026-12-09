@@ -96,7 +96,11 @@ async function renderHeroStack() {
   try {
     const a = await DB.getAbout();
     const stack = (a.stack || 'React,Node.js,Unity,C#,PostgreSQL,Python,Docker').split(',');
-    el.innerHTML = stack.map((s, i) => `<span class="stack-pill" style="--i:${i}">${s.trim()}</span>`).join('');
+    // two ghost copies follow each chip a beat behind as it flies in: a motion trail (see .sp-wrap in style.css)
+    el.innerHTML = stack.map((s, i) => {
+      const t = esc(s.trim());
+      return `<span class="sp-wrap" style="--i:${i}"><span class="stack-pill sp-ghost g2" aria-hidden="true">${t}</span><span class="stack-pill sp-ghost g1" aria-hidden="true">${t}</span><span class="stack-pill">${t}</span></span>`;
+    }).join('');
   } catch {}
 }
 

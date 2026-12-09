@@ -201,3 +201,10 @@
 .sketch-section .scan-read em{font-style:normal;color:var(--dim)}
 @media (max-width:640px){.sketch-section .scan-read em{display:none}}
 @media (prefers-reduced-motion:reduce){.sketch-section .scan-ring .r1,.sketch-section .scan.locked .br{animation:none}}
+
+/* motion trail: fading copies the reticle leaves as it glides */
+.sketch-section .scan-ghost{position:absolute;left:0;top:0;z-index:79;pointer-events:none;color:var(--holo);
+  animation:scanGhost .42s ease-out forwards}
+.sketch-section .scan-ghost .scan-ring{opacity:1}
+.sketch-section .scan-ghost .scan-ring .r1{animation:none}
+@keyframes scanGhost{from{opacity:.55;filter:drop-shadow(0 0 4px var(--blue-glow))}to{opacity:0;transform-origin:center}}

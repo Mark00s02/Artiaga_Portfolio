@@ -499,6 +499,21 @@ function aim(x, y, w, h) {
   scanEl.style.setProperty('--w', w.toFixed(1) + 'px');
   scanEl.style.setProperty('--h', h.toFixed(1) + 'px');
 }
+/* motion trail: while the reticle glides, drop fading copies of it where it has just been */
+function trail(ms, run) {
+  if (REDUCED) return;
+  const ring = scanEl.querySelector('.scan-ring'), t0 = performance.now();
+  const id = setInterval(() => {
+    if (run !== scanRun || performance.now() - t0 > ms) { clearInterval(id); return; }
+    const g = document.createElement('div');
+    g.className = 'scan-ghost';
+    g.style.transform = getComputedStyle(scanEl).transform;   /* where the reticle is right now, mid-transition */
+    g.style.width = scanEl.offsetWidth + 'px'; g.style.height = scanEl.offsetHeight + 'px';
+    g.appendChild(ring.cloneNode(true));
+    sb3d.appendChild(g);
+    g.addEventListener('animationend', () => g.remove());
+  }, 45);
+}
 function abortScan() {
   scanRun++;
   scanEl.classList.remove('on', 'locked');
@@ -527,6 +542,7 @@ async function sweep() {
     const p = toPx(T[name]);
     scanEl.classList.remove('locked');
     aim(p.x, p.y, SEEK, SEEK);                    /* glide over, still small */
+    trail(900, run);                              /* leaving fading copies behind it */
     await wait(950);
     if (!live()) return;
     aim(p.x, p.y, p.w + 22, p.h + 18);            /* brackets snap out around it */
